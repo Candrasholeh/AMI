@@ -12,6 +12,23 @@ services:
     depends_on:
       - db
 
+  # Pekerja antrean: menjalankan backup di belakang layar
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: laravel_queue
+    restart: unless-stopped
+    user: www-data
+    working_dir: /var/www/html
+    command: php artisan queue:work --timeout=1800 --tries=1
+    environment:
+      DB_QUEUE_RETRY_AFTER: 1900
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      - db
+
   db:
     image: mysql:8.0
     container_name: laravel_db

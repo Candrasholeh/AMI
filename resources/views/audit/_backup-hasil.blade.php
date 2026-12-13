@@ -1,5 +1,15 @@
-@if(session('backup'))
-    @php $b = session('backup'); $jmlGagal = count($b['gagal']); @endphp
+@php $b = auth()->check() ? cache()->get(\App\Jobs\BuatBackupAudit::kunci(auth()->id())) : null; @endphp
+
+@if(($b['status'] ?? null) === 'proses')
+    <div class="card card-body space-y-3" role="status">
+        <p class="font-bold text-slate-900">Backup sedang diproses: {{ $b['audit'] }}</p>
+        <p class="text-sm text-slate-600">Tunggu beberapa saat, lalu klik Cek status.</p>
+        <a href="{{ url()->current() }}" class="btn btn-primary">Cek status</a>
+    </div>
+@elseif(($b['status'] ?? null) === 'error')
+    <div class="alert bg-amber-50 border-amber-200 text-amber-900">Backup gagal dibuat: {{ $b['pesan'] }}</div>
+@elseif(($b['status'] ?? null) === 'selesai')
+    @php $jmlGagal = count($b['gagal']); @endphp
     <div class="card card-body space-y-3" role="status">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>

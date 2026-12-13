@@ -2,53 +2,44 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\BuatBackupAudit;
 use App\Models\Audit;
-use App\Services\AuditBackupService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Throwable;
 
 class AuditBackupController extends Controller
 {
     private const DIR = 'backup_audit';
 
-    /** Tahap 1: kumpulkan semua link audit, unduh, dan kemas jadi ZIP. */
-    public function buat($id, AuditBackupService $service)
+    /** Tahap 1: masukkan proses backup ke antrean, halaman langsung merespons. */
+    public function buat($id)
     {
         $this->pastikanAdmin();
 
-        $audit = Audit::with('standars.macros.micros.items')->findOrFail($id);
+        $audit = Audit::findOrFail($id);
+        $kunci = BuatBackupAudit::kunci(Auth::id());
+        $lama  = Cache::get($kunci);
 
-        set_time_limit(0);
-        ignore_user_abort(true);
+        if (($lama['status'] ?? null) === 'proses' && $lama['mulai'] > now()->subMinutes(35)->timestamp) {
+            return back()->with('error', 'Masih ada backup yang sedang diproses. Tunggu sampai selesai.');
+        }
 
         Storage::makeDirectory(self::DIR);
         $this->bersihkanZipLama();
 
         $namaFile = 'Backup_' . Str::slug($audit->nama_audit, '_') . '_' . now()->format('Ymd_His') . '.zip';
-        $path     = Storage::path(self::DIR . '/' . $namaFile);
 
-        try {
-            $hasil = $service->buat($audit, $path);
-        } catch (Throwable $e) {
-            report($e);
-            return back()->with('error', 'Backup gagal dibuat: ' . $e->getMessage());
-        }
+        Cache::put($kunci, [
+            'status' => 'proses',
+            'audit'  => $audit->nama_audit,
+            'mulai'  => now()->timestamp,
+        ], now()->addDay());
 
-        if ($hasil['berhasil'] === 0) {
-            @unlink($path);
-            return back()
-                ->with('error', 'Tidak ada file yang berhasil diunduh untuk audit ini.')
-                ->with('backup', ['file' => null, 'audit' => $audit->nama_audit, 'berhasil' => 0, 'gagal' => $hasil['gagal']]);
-        }
+        BuatBackupAudit::dispatch($audit->getKey(), Auth::id(), $namaFile);
 
-        return back()->with('backup', [
-            'file'     => $namaFile,
-            'audit'    => $audit->nama_audit,
-            'berhasil' => $hasil['berhasil'],
-            'gagal'    => $hasil['gagal'],
-        ]);
+        return back();
     }
 
     /** Tahap 2: unduh ZIP (dihapus dari server setelah terkirim). */
