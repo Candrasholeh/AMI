@@ -245,6 +245,11 @@ class AuditBackupService
 
     private function alasanHttp($resp): string
     {
+                \Illuminate\Support\Facades\Log::warning('Drive ditolak', [
+            'status' => $resp->status(),
+            'isi'    => Str::limit(strip_tags($resp->body()), 300),
+        ]);
+        
         $status = $resp->status();
         $reason = (string) ($resp->json('error.errors.0.reason') ?? '');
 
