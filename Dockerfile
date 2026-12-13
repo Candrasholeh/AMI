@@ -43,3 +43,6 @@ RUN a2enmod rewrite
 ENV APACHE_DOCUMENT_ROOT /var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/conf-available/*.conf
+
+# Proses backup ZIP (unduh banyak file dari Google Drive) bisa memakan waktu lama; naikkan batas waktu Apache
+RUN echo 'Timeout 900' > /etc/apache2/conf-available/timeout.conf && a2enconf timeout

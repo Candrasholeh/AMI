@@ -194,6 +194,8 @@
 
         <section id="daftar-audit" class="space-y-5 scroll-mt-20" aria-label="Jadwal audit">
 
+            @include('audit._backup-hasil')
+
             <!-- Satu baris pengaturan: tahun + cari -->
             <form method="GET" action="{{ route('audit.index') }}#daftar-audit" class="flex flex-col sm:flex-row gap-3 sm:items-end" role="search">
                 @if($tahapAktif !== '')<input type="hidden" name="tahap" value="{{ $tahapAktif }}">@endif
@@ -282,6 +284,15 @@
                                 <!-- Tahap + satu tombol -->
                                 <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 flex-none">
                                     <x-tahap-badge :audit="$a" />
+                                    <div class="flex items-center gap-2">
+                                        <form action="{{ route('audit.backup', $a->id_audit) }}" method="POST" x-data="{ loading: false }" @submit="loading = true" class="contents">
+                        @csrf
+                        <button type="submit" :disabled="loading" class="btn btn-secondary btn-sm" title="Unduh semua dokumen bukti (dari link Drive) sebagai ZIP">
+                            <i data-lucide="archive" class="w-4 h-4"></i>
+                            <span x-text="loading ? 'Memproses, harap tunggu...' : 'Backup link (ZIP)'"></span>
+                        </button>
+                    </form>
+                                    </div>
                                     <button type="button" @click="openEditModal({{ Js::from($a) }}, {{ $bisaHapus ? 'true' : 'false' }})" class="btn btn-secondary btn-sm">
                                         <i data-lucide="edit-3" class="w-4 h-4"></i><span>Ubah</span>
                                     </button>

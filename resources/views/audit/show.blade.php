@@ -154,6 +154,13 @@ x-effect="document.body.classList.toggle('overflow-hidden', showImportModal || s
                 </a>
 
                 @if($role === 'admin')
+                    <form action="{{ route('audit.backup', $audit->id_audit) }}" method="POST" x-data="{ loading: false }" @submit="loading = true" class="contents">
+                        @csrf
+                        <button type="submit" :disabled="loading" class="btn btn-secondary flex-1 sm:flex-none" title="Unduh semua dokumen bukti (dari link Drive) sebagai ZIP">
+                            <i data-lucide="archive" class="w-4 h-4"></i>
+                            <span x-text="loading ? 'Memproses, harap tunggu...' : 'Backup link (ZIP)'"></span>
+                        </button>
+                    </form>
                     <button type="button" @click="showImportModal = true" class="btn btn-primary flex-1 sm:flex-none">
                         <i data-lucide="file-input" class="w-4 h-4"></i>
                         <span>Import pertanyaan</span>
@@ -162,6 +169,10 @@ x-effect="document.body.classList.toggle('overflow-hidden', showImportModal || s
             </div>
         </div>
     </div>
+
+    @if($role === 'admin')
+        @include('audit._backup-hasil')
+    @endif
 
     <!-- Panduan singkat sesuai peran & status kunci -->
     @if($role === 'auditi' && $fase === 'terkunci')

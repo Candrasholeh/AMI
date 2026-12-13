@@ -7,6 +7,7 @@
     // Kelompokkan pengguna per peran (admin, auditor, auditi masing-masing punya tempat sendiri)
     $semua = $users instanceof \Illuminate\Contracts\Pagination\Paginator ? collect($users->items()) : collect($users);
     $perPeran = $semua->groupBy('role');
+    $jumlahAdmin = $jumlahAdmin ?? $semua->where('role', 'admin')->count();
 
     $peran = [
         'admin'   => ['label' => 'Admin',   'ikon' => 'shield-check',    'badge' => 'badge-admin',
@@ -120,6 +121,10 @@
                     <span class="text-sm text-slate-500">{{ $daftar->count() }} akun</span>
                 </div>
 
+                @if($r === 'admin')
+                    <p class="hint px-4 pt-3">Akun admin bawaan boleh dihapus setelah ada admin lain. Menghapus admin perlu mengetik password Anda. Admin terakhir dan akun yang sedang Anda pakai tidak bisa dihapus.</p>
+                @endif
+
                 <div class="overflow-x-auto">
                     <table class="data-table table-stack">
                         <thead>
@@ -148,11 +153,21 @@
 
                                     <td class="stack-actions">
                                         <div class="flex md:justify-end">
-                                            @if($user->username !== 'admin')
-                                                <form action="{{ route('users.destroy', $user->id) }}" method="POST"
+                                            @php
+                                                // Gembok hanya untuk: akun yang sedang dipakai, atau admin terakhir
+                                                $alasanKunci = $user->id === auth()->id()
+                                                    ? 'Akun yang sedang dipakai'
+                                                    : (($user->role === 'admin' && $jumlahAdmin <= 1) ? 'Admin terakhir (dilindungi)' : null);
+                                            @endphp
+                                            @if(!$alasanKunci)
+                                                <form action="{{ route('users.destroy', $user->id) }}" method="POST" class="flex flex-wrap items-center gap-2"
                                                       onsubmit="return confirm({{ Js::from('Hapus pengguna "'.$user->username.'"? Tindakan ini tidak bisa dibatalkan.') }})">
                                                     @csrf
                                                     @method('DELETE')
+                                                    @if($user->role === 'admin')
+                                                        <input type="password" name="konfirmasi_password" required autocomplete="current-password"
+                                                               placeholder="Password Anda" aria-label="Konfirmasi dengan password Anda" class="input" style="max-width: 11rem;">
+                                                    @endif
                                                     <button type="submit" class="btn btn-danger btn-sm">
                                                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                                                         <span>Hapus</span>
@@ -161,7 +176,7 @@
                                             @else
                                                 <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400">
                                                     <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-                                                    Akun dilindungi
+                                                    {{ $alasanKunci }}
                                                 </span>
                                             @endif
                                         </div>

@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\AuditBackupController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\QuestionController;
@@ -70,6 +71,10 @@ Route::middleware('auth')->group(function () {
             Route::post('/', [AuditController::class, 'store'])->name('store');
             Route::post('/{id}/import-questions', [AuditController::class, 'importQuestions'])->name('importQuestions');
             Route::delete('/{id}', [AuditController::class, 'destroy'])->name('destroy');
+
+            // Backup seluruh link dokumen audit ke ZIP
+            Route::post('/{id}/backup-link', [AuditBackupController::class, 'buat'])->name('backup');
+            Route::get('/backup/{file}', [AuditBackupController::class, 'unduh'])->name('backup.unduh');
         });
     });
 

@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Fakultas;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
@@ -14,7 +17,10 @@ class UserController extends Controller
         $users = User::with(['fakultas', 'prodi'])->latest()->get();
         $fakultas = Fakultas::with('prodis')->get();
 
-        return view('users.index', compact('users', 'fakultas'));
+        // Dipakai view untuk menentukan apakah admin terakhir (tidak boleh dihapus)
+        $jumlahAdmin = User::where('role', 'admin')->count();
+
+        return view('users.index', compact('users', 'fakultas', 'jumlahAdmin'));
     }
 
     public function store(Request $request)
@@ -43,17 +49,62 @@ class UserController extends Controller
         return back()->with('success', "User {$request->nama} ({$request->username}) berhasil dibuat!");
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $user = User::findOrFail($id);
+        $aktor = Auth::user();
+        $target = User::findOrFail($id);
 
-        if ($user->username === 'admin') {
-            return back()->with('error', 'Akun Admin utama dilindungi dan tidak dapat dihapus.');
+        // 1) Tidak boleh menghapus akun yang sedang dipakai sendiri
+        if ($target->id === $aktor->id) {
+            return back()->with('error', 'Akun yang sedang Anda pakai tidak dapat dihapus. Masuk dengan akun admin lain untuk menghapusnya.');
         }
 
-        $username = $user->username;
-        $user->delete();
+        // 2) Menghapus akun ADMIN wajib konfirmasi password milik admin yang sedang login
+        if ($target->role === 'admin') {
+            $konfirmasi = (string) $request->input('konfirmasi_password');
+            if ($konfirmasi === '' || !Hash::check($konfirmasi, $aktor->password)) {
+                return back()->with('error', 'Password konfirmasi kosong atau salah. Admin tidak dihapus.');
+            }
+        }
 
-        return back()->with('success', "User {$username} berhasil dihapus.");
+        // 3) Pengecekan "minimal satu admin" dilakukan di dalam transaksi dengan penguncian baris,
+        //    sehingga dua penghapusan yang terjadi bersamaan diproses satu per satu (bukan paralel).
+        $pesanError = DB::transaction(function () use ($target, $aktor) {
+            // Kunci seluruh baris admin; proses lain yang menghapus admin harus menunggu di sini.
+            $admins = User::where('role', 'admin')->orderBy('id')->lockForUpdate()->get();
+
+            // Admin yang melakukan aksi harus masih ada (bisa saja baru saja dihapus admin lain).
+            if (!$admins->contains('id', $aktor->id)) {
+                return 'Akun Anda sudah tidak aktif sebagai admin, sehingga aksi dibatalkan.';
+            }
+
+            $terkini = User::lockForUpdate()->find($target->id);
+            if (!$terkini) {
+                return 'Pengguna tersebut sudah tidak ada (mungkin sudah dihapus admin lain).';
+            }
+
+            // Hitung ulang sisa admin DI DALAM kunci, setelah target dikeluarkan.
+            if ($terkini->role === 'admin' && $admins->where('id', '!=', $terkini->id)->count() < 1) {
+                return 'Admin terakhir tidak dapat dihapus. Buat akun admin lain terlebih dahulu.';
+            }
+
+            $terkini->delete();
+
+            if ($terkini->role === 'admin') {
+                Log::warning('Akun admin dihapus', [
+                    'dihapus_oleh'   => $aktor->username,
+                    'akun_dihapus'   => $terkini->username,
+                    'sisa_admin'     => $admins->count() - 1,
+                ]);
+            }
+
+            return null;
+        }, 3); // ulangi sampai 3x bila terjadi deadlock
+
+        if ($pesanError) {
+            return back()->with('error', $pesanError);
+        }
+
+        return back()->with('success', "User {$target->username} berhasil dihapus.");
     }
 }
